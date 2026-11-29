@@ -28,8 +28,15 @@ extracting sources into a working directory, executing the build
 procedure defined in the _Pkgfile_, and finally packaging the staged
 files.
 
-A package is rebuilt only when its sources or _Pkgfile_ have changed,
-unless *-f* is specified.
+A package is rebuilt when its sources or _Pkgfile_ have changed, when
+its cached archive cannot be validated, or when *-f* is specified.
+Cached packages are checked against _.footprint_ before reuse unless
+*-if* is specified.
+
+New archives are staged on the package filesystem and published only
+after successful archive creation and footprint validation. A complete
+archive rejected due to a footprint mismatch is saved with a
+_.rejected_ suffix rather than at the installable package path.
 Options override defaults from _pkgmk.conf_(5).
 
 ## General options
@@ -51,7 +58,8 @@ The following options perform a single task and then exit.
 Can combine with *-d* where noted.
 
 *-c*, *--clean*
-	Remove built package and downloaded sources, then exit.
+	Remove built and rejected package archives and downloaded sources,
+	then exit.
 
 *-cm*, *--check-md5sum*
 	Verify source checksums against _.md5sum_, then exit.
@@ -67,11 +75,13 @@ Can combine with *-d* where noted.
 	May be combined with *-d*.
 
 *-uf*, *--update-footprint*
-	Update _.footprint_ with the file list from the last built
-	package, then exit.
+	Update _.footprint_ with the file list from the last rejected
+	build, if present, or the published package, then exit.
 
 	Use this to accept the previous build when a footprint check
-	has failed.
+	has failed. The rejected archive is published only after the
+	manifest has been updated successfully. Review the reported
+	differences before accepting the new footprint.
 
 *-um*, *--update-md5sum*
 	Regenerate _.md5sum_ from the current sources, then exit.
