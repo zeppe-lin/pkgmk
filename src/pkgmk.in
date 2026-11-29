@@ -846,6 +846,14 @@ update_footprint() {
 		exit $E_GENERAL
 	fi
 
+	# Accept only an archive that is current for the build inputs.
+	# In particular, never fall back to an older published package
+	# when the rejected candidate is stale.
+	if build_needed "$__ARCHIVE"; then
+		error "Package '$__ARCHIVE' is not up to date. Rebuild before updating the footprint."
+		exit $E_GENERAL
+	fi
+
 	check_file "$TARGET"
 	[ ! -d "$TARGET" ] || exit $E_GENERAL
 	make_archive_dir
@@ -860,18 +868,18 @@ update_footprint() {
 	if [ "$__ARCHIVE" != "$TARGET" ]; then
 		mv -f "$__ARCHIVE" "$TARGET" || exit $E_BUILD
 	fi
-	touch "$TARGET" || exit $E_GENERAL
 	info "Footprint file updated"
 }
 
 # build_needed - Check if a package rebuild is needed based on
-# timestamps.  Compares package file timestamp with Pkgfile and source
-# files.
+# timestamps.  Compare the selected archive (default: TARGET) with
+# Pkgfile and source files.
 build_needed() {
+	local __ARCHIVE="${1:-$TARGET}"
 	local __FILE=
 	local __NEEDED="yes" # Assume rebuild is needed initially.
 
-	if [ -f "$TARGET" ]; then
+	if [ -f "$__ARCHIVE" ]; then
 		# If package exists, assume no rebuild needed unless
 		# proven otherwise.
 		__NEEDED="no"
@@ -891,7 +899,7 @@ build_needed() {
 			# /bin/sh provider.
 			#
 			# shellcheck disable=3013
-			if [ -e "$__FILE" ] && ! test "$TARGET" -nt "$__FILE"; then
+			if [ -e "$__FILE" ] && ! test "$__ARCHIVE" -nt "$__FILE"; then
 				# Rebuild needed if any source file is
 				# newer.
 				__NEEDED="yes"

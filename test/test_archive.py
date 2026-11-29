@@ -118,12 +118,122 @@ PKGMK_WORK_DIR="{self.root / 'work'}"
         self.layout.write_text("5.38\n")
         self.run_pkgmk("-f", status=7)
         self.assertEqual(self.target.read_bytes(), old)
+        candidate = (self.rejected.read_bytes(), self.rejected.stat().st_mtime_ns)
         self.run_pkgmk("-uf")
+        self.assertEqual((self.target.read_bytes(), self.target.stat().st_mtime_ns),
+                         candidate)
         self.assertIn("/5.38/", self.paths())
         self.assertIn("/5.38/", self.footprint.read_text())
         self.assertFalse(self.rejected.exists())
         self.run_pkgmk()
         self.assertEqual(self.builds.read_text(), "xx")
+
+    def test_accept_new_version_without_rebuilding(self):
+        """A version bump may be accepted even when no published target exists."""
+        self.run_pkgmk()
+        recipe = self.recipe / "Pkgfile"
+        recipe.write_text(recipe.read_text().replace("version=1", "version=2"))
+        self.target = self.cache / "module#2-1.pkg.tar.gz"
+        self.rejected = self.cache / (self.target.name + ".rejected")
+        self.layout.write_text("5.38\n")
+        self.run_pkgmk(status=7)
+        self.assertFalse(self.target.exists())
+        candidate = (self.rejected.read_bytes(), self.rejected.stat().st_mtime_ns)
+        # Editing the manifest itself must not invalidate a completed build.
+        self.footprint.write_text(self.footprint.read_text().replace("5.40", "5.38"))
+        self.run_pkgmk("-uf")
+        self.assertEqual((self.target.read_bytes(), self.target.stat().st_mtime_ns),
+                         candidate)
+        self.assertFalse(self.rejected.exists())
+        self.run_pkgmk()
+        self.assertEqual(self.builds.read_text(), "xx")
+
+    def test_refresh_published_footprint_without_rebuilding(self):
+        """-uf may regenerate a manifest for an unchanged published archive."""
+        self.run_pkgmk()
+        original = (self.target.read_bytes(), self.target.stat().st_mtime_ns)
+        expected = self.footprint.read_bytes()
+        self.footprint.unlink()
+        self.run_pkgmk("-uf")
+        self.assertEqual(self.footprint.read_bytes(), expected)
+        self.assertEqual((self.target.read_bytes(), self.target.stat().st_mtime_ns),
+                         original)
+        self.run_pkgmk()
+        self.assertEqual(self.builds.read_text(), "x")
+
+    def assert_stale_acceptance(self, archive, changed_input, *, equal=False):
+        """Reject before changing either archive, manifest, or build count.
+
+        Control mtimes explicitly rather than relying on filesystem resolution
+        or sleeps. A newer published archive must not mask a stale candidate.
+        """
+        stamp = 1_700_000_000_000_000_000
+        recipe = self.recipe / "Pkgfile"
+        os.utime(recipe, ns=(stamp - 2_000_000_000,) * 2)
+        os.utime(archive, ns=(stamp, stamp))
+        changed_stamp = stamp if equal else stamp + 1_000_000_000
+        os.utime(changed_input, ns=(changed_stamp, changed_stamp))
+        if archive != self.target and self.target.exists():
+            os.utime(self.target, ns=(stamp + 2_000_000_000,) * 2)
+        paths = (self.target, self.rejected, self.footprint, self.builds)
+        def snapshot():
+            return [(p.read_bytes(), p.stat().st_mtime_ns) if p.exists() else None
+                    for p in paths]
+        before = snapshot()
+        out = self.run_pkgmk("-uf", status=1)
+        self.assertIn("is not up to date", out)
+        self.assertEqual(snapshot(), before)
+
+    def test_reject_stale_candidate_after_recipe_edit(self):
+        """Do not accept a rejected archive after Pkgfile has been changed."""
+        self.run_pkgmk()
+        self.layout.write_text("5.38\n")
+        self.run_pkgmk("-f", status=7)
+        recipe = self.recipe / "Pkgfile"
+        with recipe.open("a") as f:
+            f.write("\n# recipe changed after build\n")
+        self.assert_stale_acceptance(self.rejected, recipe)
+        self.target.unlink()
+        self.assert_stale_acceptance(self.rejected, recipe)
+        self.run_pkgmk(status=7)
+        self.run_pkgmk("-uf")
+        self.assertFalse(self.rejected.exists())
+        self.assertEqual(self.builds.read_text(), "xxx")
+
+    def test_reject_stale_published_archive(self):
+        """Without a rejected archive, -uf must still reject stale output."""
+        self.run_pkgmk()
+        recipe = self.recipe / "Pkgfile"
+        with recipe.open("a") as f:
+            f.write("\n# recipe changed after build\n")
+        self.assert_stale_acceptance(self.target, recipe, equal=True)
+        self.assert_stale_acceptance(self.target, recipe)
+
+    def check_candidate_after_source_edit(self, filename):
+        """Check source timestamps, including resolved download-cache paths."""
+        recipe = self.recipe / "Pkgfile"
+        recipe.write_text(recipe.read_text().replace(
+            'source=""', 'source="patch.txt https://example.invalid/dist.txt"'))
+        local = self.recipe / "patch.txt"
+        remote = self.recipe / "dist.txt"
+        for path in (local, remote):
+            path.write_text("original\n")
+        self.run_pkgmk()
+        self.layout.write_text("5.38\n")
+        self.run_pkgmk("-f", status=7)
+        changed = self.recipe / filename
+        changed.write_text("changed\n")
+        other = remote if changed == local else local
+        os.utime(other, ns=(1_699_999_999_000_000_000,) * 2)
+        self.assert_stale_acceptance(self.rejected, changed)
+
+    def test_reject_candidate_after_local_source_edit(self):
+        """An edited local patch makes the previous build stale."""
+        self.check_candidate_after_source_edit("patch.txt")
+
+    def test_reject_candidate_after_cached_source_edit(self):
+        """A changed downloaded source also makes the previous build stale."""
+        self.check_candidate_after_source_edit("dist.txt")
 
     def test_failed_forced_build_preserves_previous_archive(self):
         """A build-function failure cannot damage a previously good archive."""

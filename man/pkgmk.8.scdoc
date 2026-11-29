@@ -83,6 +83,11 @@ Can combine with *-d* where noted.
 	manifest has been updated successfully. Review the reported
 	differences before accepting the new footprint.
 
+	The selected archive must be newer than _Pkgfile_ and existing
+	source files, as for normal cache reuse. If a build input has
+	changed, rebuild before updating the footprint. Accepting a
+	footprint does not change the archive's modification time.
+
 *-um*, *--update-md5sum*
 	Regenerate _.md5sum_ from the current sources, then exit.
 
