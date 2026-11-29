@@ -1,6 +1,6 @@
 # NEWS
 
-## Unreleased
+## pkgmk 5.47 — 2026-11-29
 
 ### Archive integrity
 
