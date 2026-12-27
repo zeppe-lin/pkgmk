@@ -925,9 +925,9 @@ build_needed() {
 # options.
 print_help() {
 	cat <<EOF
-Usage: pkgmk [-cf config-file]
+Usage: pkgmk [-cf config-file] [--compression-mode=mode]
              -do | -eo [-d] | -cm [-d] | -um [-d] | -uf | -utd | -c
-       pkgmk [-cf config-file] [-af archive-format]
+       pkgmk [-cf config-file] [--compression-mode=mode] [-af archive-format]
              [-f] [-ns] [-kw] [-d] [-im] [-if] [-in]
        pkgmk -h | -v
 Build an installable software package.
@@ -937,6 +937,8 @@ Mandatory arguments to long options are mandatory for short options too.
 General options:
   -cf, --config-file=config-file
                            Use an alternate configuration file
+       --compression-mode=mode
+                           Override compression (gz, bz2, xz, lz, zst)
   -h,  --help              Print this help and exit
   -v,  --version           Print version and exit
 
@@ -1024,6 +1026,19 @@ parse_options() {
 		--archive-format=*)
 			PKGMK_ARCHIVE_FORMAT="${1#--archive-format=}"
 			;;
+		--compression-mode)
+			case $2 in
+			''|-*) fatal "option $1 requires an argument" ;;
+			esac
+			__COMPRESSION_MODE="$2"
+			shift
+			;;
+		--compression-mode=)
+			fatal "option --compression-mode requires an argument"
+			;;
+		--compression-mode=*)
+			__COMPRESSION_MODE="${1#--compression-mode=}"
+			;;
 		-cf|--config-file)
 			PKGMK_CONFFILE="$(readlink -f "$2")"
 			if [ ! "$PKGMK_CONFFILE" ]; then
@@ -1069,6 +1084,7 @@ parse_options() {
 #   $@: Command-line arguments.
 main() {
 	local __FILE=
+	local __COMPRESSION_MODE=
 
 	# Variable to store target package filename, global scope
 	# within main().
@@ -1109,6 +1125,11 @@ main() {
 		# shellcheck disable=SC1090
 		. "$__FILE"
 	done
+
+	# Apply the command-line override after both configuration files.
+	if [ -n "$__COMPRESSION_MODE" ]; then
+		PKGMK_COMPRESSION_MODE="$__COMPRESSION_MODE"
+	fi
 
 	# Check required directories for existence and permissions.
 	check_directory "$PKGMK_SOURCE_DIR"

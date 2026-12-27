@@ -8,10 +8,12 @@ pkgmk - build a software package suitable for installation
 
 *pkgmk* [*-h* | *-v*]
 
-*pkgmk* [*-cf* _config-file_] *-do* | *-eo* [*-d*] | *-cm* [*-d*] | \
+*pkgmk* [*-cf* _config-file_] [*--compression-mode*=_mode_] \
+      *-do* | *-eo* [*-d*] | *-cm* [*-d*] | \
       *-um* [*-d*] | *-uf* | *-utd* | *-c*
 
-*pkgmk* [*-cf* _config-file_] [*-af* _archive-format_] \
+*pkgmk* [*-cf* _config-file_] [*--compression-mode*=_mode_] \
+      [*-af* _archive-format_] \
       [*-f*] [*-ns*] [*-kw*] [*-d*] [*-im*] [*-if*]
 
 ; [*-in*]
@@ -40,6 +42,12 @@ _.rejected_ suffix rather than at the installable package path.
 Options override defaults from _pkgmk.conf_(5).
 
 ## General options
+
+*--compression-mode*=_mode_, *--compression-mode* _mode_
+	Override *PKGMK_COMPRESSION_MODE* for this invocation only.
+	Choose *gz*, *bz2*, *xz*, *lz*, or *zst*. The mode selects both
+	the compressor and the archive suffix. Use the same mode when
+	checking, updating, or cleaning that archive.
 
 *-cf* _config-file_, *--config-file*=_config-file_
 	Use an alternate configuration file.

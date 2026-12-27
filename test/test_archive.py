@@ -85,6 +85,29 @@ PKGMK_WORK_DIR="{self.root / 'work'}"
         self.assertEqual(self.builds.read_text(), "x")
         self.assertEqual(self.target.read_bytes(), original)
 
+    def test_compression_override(self):
+        """Both option forms override the configured mode for one run."""
+        config = self.config.read_text() + 'PKGMK_COMPRESSION_MODE="bz2"\n'
+        self.config.write_text(config)
+        for args, mode, signature in [
+            (("--compression-mode", "xz"), "xz", b"\xfd7zXZ\x00"),
+            (("--compression-mode=gz",), "gz", b"\x1f\x8b"),
+            ((), "bz2", b"BZh"),
+        ]:
+            with self.subTest(mode=mode):
+                self.run_pkgmk(*args)
+                archive = self.target.with_suffix("." + mode)
+                self.assertTrue(archive.read_bytes().startswith(signature))
+                self.assertIn("/5.40/", self.paths(archive))
+        self.assertEqual(self.config.read_text(), config)
+
+    def test_invalid_compression_override(self):
+        for args in [("--compression-mode",), ("--compression-mode=",),
+                     ("--compression-mode", "zip")]:
+            with self.subTest(args=args):
+                self.run_pkgmk(*args, status=1)
+        self.assertFalse(self.builds.exists())
+
     def test_failed_footprint_is_not_installable(self):
         """A failed footprint cannot become a successful next invocation."""
         self.run_pkgmk()

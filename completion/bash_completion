@@ -17,6 +17,10 @@ _pkgmk()
 		_filedir
 		return
 		;;
+	--compression-mode)
+		COMPREPLY=($(compgen -W 'gz bz2 xz lz zst' -- "$cur"))
+		return
+		;;
 	esac
 
 	$split && return
